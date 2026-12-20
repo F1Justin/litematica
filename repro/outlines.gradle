@@ -1,0 +1,29 @@
+// Run with -I /path/to/outlines.gradle outlineProbe on either Litematica checkout.
+// Keep the probe out of the mod's sources, resources and artifacts.
+gradle.projectsEvaluated {
+    def project = gradle.rootProject
+    def src = gradle.startParameter.initScripts.find { it.name == 'outlines.gradle' }.parentFile
+    def classes = project.layout.buildDirectory.dir('outlineProbe/classes')
+    def main = project.sourceSets.main
+    def compile = project.tasks.register('compileOutlineProbe', JavaCompile) {
+        dependsOn project.tasks.named('classes')
+        source new File(src, 'OutlineProbe.java')
+        classpath = main.output + main.compileClasspath
+        destinationDirectory = classes
+        options.compilerArgs += ['-proc:none']
+    }
+    project.tasks.register('outlineProbe', JavaExec) {
+        dependsOn compile
+        def localNatives = project.findProperty('outlineNatives')
+        def runtime = localNatives ? project.fileTree(localNatives) {
+            include '**/*-natives-*.jar'
+        } : main.runtimeClasspath
+        classpath = project.files(classes, main.output, main.compileClasspath, runtime)
+        mainClass = 'OutlineProbe'
+        def gallery = project.findProperty('gallery') ?: new File(src, 'out/Gallery.litematic')
+        args project.file(gallery).absolutePath, project.findProperty('outlineSamples') ?: '0'
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '-Djava.awt.headless=true'
+        maxHeapSize = '768m'
+        workingDir = project.layout.buildDirectory.get().asFile
+    }
+}
